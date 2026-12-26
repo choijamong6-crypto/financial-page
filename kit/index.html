@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시나몬과 아몬드네</title>
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff">
+<style>
+/* 잠긴 화면. 풀리면 kit.bin 안의 페이지로 통째로 바뀐다. 한 글꼴, 한 크기, 세 색 */
+:root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;background:#fff;padding:20px}
+body,input,button{font:400 16px/1.55 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;color:#000}
+img{display:block;width:min(320px,80vw);height:auto;margin-bottom:-3px}form{display:flex;gap:8px;width:min(320px,80vw);border-top:3px solid #000;padding-top:20px}
+input,button{min-height:44px;border:1.5px solid #000;border-radius:99px;padding:6px 16px;background:#fff}input{flex:1;min-width:0}button{background:#ecc08c;font-weight:700;cursor:pointer}:disabled{cursor:wait}
+:focus-visible{outline:3px solid #000;outline-offset:2px}p{min-height:25px;margin:12px 0 0}
+</style></head><body>
+<img src="duo.webp" width="880" height="460" alt="담요를 함께 덮은 강아지와 고양이">
+<form hidden><input type="password" inputmode="numeric" name="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호" required><button>열기</button></form><p role="alert"></p>
+<script>(() => {
+  const N = 1000000, $ = q => document.querySelector(q), form = $('form'), input = $('input'), button = $('button'), say = t => { $('p').textContent = t; }, S = { get: () => { try { return sessionStorage.getItem('kitKey'); } catch { return null; } }, set: v => { try { sessionStorage.setItem('kitKey', v); } catch {} } };
+  const bin = fetch('kit.bin').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Uint8Array(b)); bin.catch(() => {});
+  // kit.bin: salt 16 | iv 12 | AES-GCM( 목록 길이 4 | 목록 JSON [[이름, 형식, 크기], …] | 파일들 )
+  const decrypt = async raw => { const b = await bin, k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']); return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(16, 28) }, k, b.subarray(28)).catch(() => null); };
+  const derive = async pw => new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: (await bin).subarray(0, 16), iterations: N }, await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']), 256));
+  function show(plain) {
+    const n = new DataView(plain).getUint32(0), url = {}; let at = 4 + n, html;
+    for (const [name, type, size] of JSON.parse(new TextDecoder().decode(new Uint8Array(plain, 4, n)))) { const part = new Uint8Array(plain, at, size); at += size; if (name === 'index.html') html = new TextDecoder().decode(part); else url[name] = URL.createObjectURL(new Blob([part], { type })); }
+    html = html.replace(/"(app\.js|p\/[^"]+)"/g, (m, f) => url[f] ? `"${url[f]}"` : m); document.open(); document.write(html); document.close();
+  }
+  form.onsubmit = async e => {
+    e.preventDefault(); button.disabled = true; say('여는 중이에요');
+    try { const raw = await derive(input.value.trim()), plain = await decrypt(raw); if (plain) { S.set(btoa(String.fromCharCode(...raw))); show(plain); return; } say('비밀번호가 달라요'); input.select(); } catch { say('연결이 안 돼요. 새로고침해 주세요'); }
+    button.disabled = false;
+  };
+  // 가계부에서 넘어왔거나 이 탭에서 이미 풀었으면 묻지 않는다
+  (async () => { const k = S.get(); let plain; try { plain = k && await decrypt(Uint8Array.from(atob(k), c => c.charCodeAt(0))); } catch {} if (plain) show(plain); else { form.hidden = false; if (matchMedia('(hover: hover)').matches) input.focus(); } })();
+})()</script></body></html>
